@@ -1,0 +1,23 @@
+name: DCO
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  dco:
+    name: DCO 1.1 sign-off
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check Signed-off-by trailer
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            RANGE="${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+          else
+            RANGE="${{ github.sha }}~1..${{ github.sha }}"
+          fi
+          git log --format="%H %B" "$RANGE" | grep -q "Signed-off-by:" || (echo "Missing Signed-off-by trailer" && exit 1)

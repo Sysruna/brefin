@@ -1,0 +1,16 @@
+services:
+  brefin:
+    build: .
+    container_name: sysruna-brefin
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - brefin_data:/data
+    ports:
+      - "127.0.0.1:8799:8799"
+    mem_limit: 256m
+    cpus: 0.5
+
+volumes:
+  brefin_data:

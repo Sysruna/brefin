@@ -1,0 +1,25 @@
+{
+  "name": "brefin",
+  "version": "0.1.0",
+  "status": "staging",
+  "layer": "notifications",
+  "repository": "https://github.com/Sysruna-Labs/brefin",
+  "license": "Apache-2.0",
+  "summary": "Unified one-way notification & alert deduplication hub for AI agents, RSS, webhooks & email.",
+  "interfaces": [
+    "http",
+    "mcp"
+  ],
+  "healthPath": "/health",
+  "readyPath": "/ready",
+  "authModes": [
+    "bearer",
+    "ufq-id"
+  ],
+  "mcpTools": [
+    "brefin_ingest_event",
+    "brefin_list_events",
+    "brefin_flush_digest",
+    "brefin_stats"
+  ]
+}
