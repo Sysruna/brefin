@@ -74,7 +74,7 @@ class BrefinTestCase(unittest.TestCase):
         client = TestClient(create_app(settings=cfg, clock=clk))
 
         self.assertTrue(client.get("/health").json()["ok"])
-        self.assertEqual(client.get("/ready").json()["version"], "0.2.2")
+        self.assertEqual(client.get("/ready").json()["version"], "0.3.0")
 
         r1 = client.post("/v1/events", json={"source": "runa", "severity": "warn", "title": "CPU Spike", "url": "https://x.test/1?utm_source=a"})
         self.assertEqual(r1.status_code, 202)

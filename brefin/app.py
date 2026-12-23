@@ -32,7 +32,7 @@ class ProblemError(Exception):
 
 class EventIn(BaseModel):
     source: str = Field(..., min_length=1, max_length=120)
-    kind: Literal["agent", "rss", "webhook", "email", "monitor"] = "agent"
+    kind: Literal["agent", "rss", "webhook", "email", "monitor", "share_approval", "room_mention"] = "agent"
     severity: Literal["info", "warn", "critical"] = "warn"
     title: str = Field(..., min_length=1, max_length=300)
     body: str = Field(default="", max_length=4000)
@@ -46,6 +46,16 @@ class FeedIn(BaseModel):
     url: str = Field(..., min_length=8, max_length=1000)
     source_name: str = Field(..., min_length=1, max_length=120)
     severity: Literal["info", "warn", "critical"] = "info"
+
+
+class ShareRequestNoticeIn(BaseModel):
+    request_id: str = Field(..., min_length=4, max_length=120)
+    owner_id: str = Field(..., min_length=1, max_length=120)
+    target_room_id: str = Field(..., min_length=1, max_length=120)
+    target_room_title: str = Field(default="Room", max_length=120)
+    kind: Literal["share_approval", "room_mention"] = "share_approval"
+    urgent: bool = True
+    expires_at: str | None = Field(default=None, max_length=64)
 
 
 class McpCallIn(BaseModel):
@@ -271,6 +281,90 @@ def create_app(
             except Exception as exc:
                 errors.append({"feed": feed["source_name"], "error": scrub_sensitive(str(exc))[:200]})
         return {"ingested": ingested, "deduplicated": deduplicated, "errors": errors}
+
+    @app.get("/.well-known/sysruna-service.json")
+    def service_manifest() -> dict[str, Any]:
+        return {
+            "name": "brefin",
+            "service_urn": f"urn:x-sysruna:adapter:sysruna/brefin@{__version__}",
+            "version": __version__,
+            "contracts_version": "0.2.2",
+            "mcp_protocol_version": "2026-07-28",
+            "status": "public",
+            "layer": "notifications",
+            "repository": "https://github.com/Sysruna/brefin",
+            "license": "Apache-2.0",
+            "summary": "One-way event ingestion, SHA-256 dedup, quiet-hours routing, and zero-leak RFC-001 share-approval alerts.",
+            "interfaces": ["http", "mcp"],
+            "healthPath": "/health",
+            "mcpEndpoint": "/mcp",
+            "authModes": ["bearer", "ufq-id"],
+        }
+
+    @app.post("/v1/notifications/share-request", dependencies=[Depends(require_auth)])
+    def share_request_notice(payload: ShareRequestNoticeIn) -> dict[str, Any]:
+        # Invariant I4: Strictly allowlisted zero-leak fields only (no source_room, mem_ids, or payload).
+        safe_title = (
+            f"Approval requested for {payload.target_room_title}"
+            if payload.kind == "share_approval"
+            else f"Mention in {payload.target_room_title}"
+        )
+        safe_body = f"Action pending (ref: {payload.request_id}). Open EreOn to review."
+        sev = "critical" if payload.urgent else "warn"
+        ev = EventIn(
+            source="knokup" if payload.kind == "share_approval" else "syncdok",
+            kind=payload.kind,
+            severity=sev,
+            title=safe_title,
+            body=safe_body,
+            dedup_key=f"rfc001:{payload.kind}:{payload.request_id}",
+            tags=["rfc-001", payload.kind, "zero-leak"],
+            escalate_to="knokup" if payload.kind == "share_approval" else None,
+        )
+        res = ingest_event(ev)
+        return {
+            "ok": True,
+            "zero_leak": True,
+            "request_id": payload.request_id,
+            "status": res["status"],
+            "route": res.get("route", "immediate" if payload.urgent else res.get("route")),
+        }
+
+    @app.post("/mcp")
+    async def mcp_jsonrpc(request: Request) -> dict[str, Any]:
+        body = await request.json()
+        mid = body.get("id")
+        method = str(body.get("method") or "")
+        params = body.get("params") or {}
+        if method == "server/discover":
+            return {
+                "jsonrpc": "2.0",
+                "id": mid,
+                "result": {
+                    "protocolVersion": "2026-07-28",
+                    "stateless": True,
+                    "contractsVersion": "0.2.2",
+                    "serverInfo": {"name": "brefin", "version": __version__},
+                    "capabilities": {"tools": {"listChanged": False}, "statelessDiscovery": True},
+                    "tools": MCP_TOOLS,
+                },
+            }
+        if method == "initialize":
+            return {
+                "jsonrpc": "2.0",
+                "id": mid,
+                "result": {
+                    "protocolVersion": "2026-07-28",
+                    "serverInfo": {"name": "brefin", "version": __version__},
+                    "capabilities": {"tools": {}},
+                },
+            }
+        if method == "tools/list":
+            return {"jsonrpc": "2.0", "id": mid, "result": {"tools": MCP_TOOLS}}
+        if method == "tools/call":
+            res = mcp_call(McpCallIn(name=str(params.get("name") or ""), arguments=dict(params.get("arguments") or {})))
+            return {"jsonrpc": "2.0", "id": mid, "result": {"content": [{"type": "text", "text": str(res["result"])}], "isError": False}}
+        return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": "Method not found"}}
 
     @app.get("/mcp/tools", dependencies=[Depends(require_auth)])
     def mcp_tools() -> dict[str, Any]:

@@ -51,3 +51,7 @@ python3 -m brefin.cli --port 8799
 python3 -m py_compile brefin/*.py tests/*.py
 python3 -m unittest discover -s tests -v
 ```
+
+## RFC-001 (v2) Compatibility (`v0.3.0`)
+
+RFC-001 (v2) service manifest (`/.well-known/sysruna-service.json`), JSON-RPC 2.0 `/mcp`, `share_approval`/`room_mention` event kinds, and zero-leak `POST /v1/notifications/share-request` (Invariant I4, dedup by `request_id`). Shared contracts lock onboarded.

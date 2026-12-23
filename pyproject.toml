@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "brefin"
-version = "0.2.2"
+version = "0.3.0"
 description = "brefin (Brief In) — Unified one-way notification & alert deduplication hub for AI agents, RSS, webhooks, email, Telegram & Web Push."
 readme = "README.md"
 license = { text = "Apache-2.0" }

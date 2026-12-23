@@ -1,5 +1,11 @@
 # Changelog
 
+
+## [0.3.0] - 2026-12-24
+
+- RFC-001 (v2) service manifest (`/.well-known/sysruna-service.json`), JSON-RPC 2.0 `/mcp`, `share_approval`/`room_mention` event kinds, and zero-leak `POST /v1/notifications/share-request` (Invariant I4, dedup by `request_id`). Shared contracts lock onboarded.
+- Synced `schemas/contracts/contracts.lock.json` with RFC-001 (v2) `v0.3.0` wire schemas (base `0.2.2` contracts unchanged).
+
 ## [0.2.2] - 2026-12-23
 
 ### Added
