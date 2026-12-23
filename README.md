@@ -1,24 +1,35 @@
 # brefin (Brief In)
 
-> Unified one-way notification & alert deduplication hub for multi-agent teams — collect events from AI agents, RSS/Atom feeds, webhooks, and email watches, deduplicate bursts deterministically, batch digests, and deliver one quiet, actionable brief.
+> Unified one-way notification & alert deduplication hub for multi-agent teams — collect events from AI agents, RSS/Atom feeds, webhooks, and email watches, deduplicate bursts deterministically, batch digests, and deliver one quiet, actionable brief across Email (SMTP), Telegram, Web Push, and signed webhooks.
 
-**Status:** Private staging inside `Sysruna-Labs` (preparing for `Sysruna/brefin` open-source release under `Apache-2.0`).
+**License:** Apache-2.0 · **Repository:** [`Sysruna/brefin`](https://github.com/Sysruna/brefin) · **Homepage:** [www.sysruna.com](https://www.sysruna.com)
 
 ## Clear Ecosystem Boundaries
 
 | Component | Role | Direction |
 | :--- | :--- | :--- |
-| **`brefin`** | Alert aggregation, fingerprint dedup, quiet hours, digest batching, outbound fan-out | **One-way** (observe & notify) |
+| **`brefin`** | Alert aggregation, fingerprint dedup, quiet hours, digest batching, multi-channel fan-out | **One-way** (observe & notify) |
 | **`Sysruna/knokup`** | 1-Tap HITL approvals & zero-trace 2FA/OTP/CAPTCHA input | **Two-way** (human decision) |
+| **`Sysruna/safedok`** | Encrypted secret storage resolved in memory via `{{vault:<key>}}` late binding | Secret vault |
 | **`Sysruna/fromfive`** | Token/cost budget circuit breaker | Policy/cost guard |
 | **`Sysruna/relaypad`** | Multi-agent QA & task board | Structured work state |
+
+## Delivery Adapters (Zero-Secret Late Binding)
+
+All delivery secrets (`BREFIN_SMTP_PASSWORD`, `BREFIN_TELEGRAM_BOT_TOKEN`, `BREFIN_WEBHOOK_SECRET`, `BREFIN_WEBPUSH_VAPID_PRIVATE_KEY`) accept `{{vault:<key>}}` handles resolved strictly in memory via `Sysruna/safedok` (`POST /v1/secrets/<key>/reveal`). Each channel is fault-isolated so one failure never blocks the others.
+
+- **SMTP** (`STARTTLS` / `SSL`, stdlib `smtplib`)
+- **Telegram Bot API** (zero bot-token exposure in logs or errors)
+- **Web Push (VAPID)** (`pip install ".[webpush]"`)
+- **Webhook** (`POST` JSON + `HMAC-SHA256` `X-Brefin-Signature`)
+- **Log-only dry run** (default safe mode: `BREFIN_LOG_ONLY=true`)
 
 ## Endpoints
 
 | Method | Path | Purpose |
 | :--- | :--- | :--- |
 | `GET` | `/health` | Liveness probe |
-| `GET` | `/ready` | Readiness probe + queue counters |
+| `GET` | `/ready` | Readiness probe, configured channels, `safedok_configured`, queue counters |
 | `POST` | `/v1/events` | Ingest alert with dedup window & quiet-hours routing |
 | `GET` | `/v1/events` | List ingested alerts & suppression counts |
 | `POST` | `/v1/digests/flush` | Coalesce queued alerts into one deduplicated brief |

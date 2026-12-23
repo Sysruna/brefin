@@ -1,11 +1,11 @@
 {
   "name": "brefin",
-  "version": "0.1.0",
-  "status": "staging",
+  "version": "0.2.2",
+  "status": "public",
   "layer": "notifications",
-  "repository": "https://github.com/Sysruna-Labs/brefin",
+  "repository": "https://github.com/Sysruna/brefin",
   "license": "Apache-2.0",
-  "summary": "Unified one-way notification & alert deduplication hub for AI agents, RSS, webhooks & email.",
+  "summary": "Unified one-way notification & alert deduplication hub for AI agents, RSS, webhooks, email, Telegram & Web Push with safedok late binding.",
   "interfaces": [
     "http",
     "mcp"

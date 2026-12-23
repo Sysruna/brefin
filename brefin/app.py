@@ -188,7 +188,14 @@ def create_app(
 
     @app.get("/ready")
     def ready() -> dict[str, Any]:
-        return {"ready": True, "service": "brefin", "stats": store.stats()}
+        return {
+            "ready": True,
+            "service": "brefin",
+            "version": __version__,
+            "channels": dispatcher.configured_channels(),
+            "safedok_configured": bool(cfg.safedok_url),
+            "stats": store.stats(),
+        }
 
     @app.get("/v1/stats", dependencies=[Depends(require_auth)])
     def stats() -> dict[str, Any]:

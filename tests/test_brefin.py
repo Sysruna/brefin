@@ -1,16 +1,18 @@
 from __future__ import annotations
 
+import json
 import unittest
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 from fastapi.testclient import TestClient
 
 from brefin.app import create_app
 from brefin.config import Settings
 from brefin.dedup import canonicalize_url, compute_fingerprint, is_quiet_hour, scrub_sensitive
-from brefin.dispatcher import sign_payload
+from brefin.dispatcher import Dispatcher, sign_payload
 from brefin.feeds import parse_feed_xml
-from zoneinfo import ZoneInfo
+from brefin.vault import SafedokBinder, VaultError
 
 
 class FakeClock:
@@ -38,9 +40,7 @@ class BrefinTestCase(unittest.TestCase):
 
     def test_quiet_hours_overnight(self) -> None:
         kst = ZoneInfo("Asia/Seoul")
-        # 2026-12-23 15:00 UTC = 2026-12-24 00:00 KST (quiet)
         self.assertTrue(is_quiet_hour(datetime(2026, 12, 23, 15, 0, tzinfo=timezone.utc), kst, 23, 7))
-        # 2026-12-23 02:00 UTC = 2026-12-23 11:00 KST (active)
         self.assertFalse(is_quiet_hour(datetime(2026, 12, 23, 2, 0, tzinfo=timezone.utc), kst, 23, 7))
 
     def test_rss_and_atom_parsing_and_xxe_block(self) -> None:
@@ -69,39 +69,32 @@ class BrefinTestCase(unittest.TestCase):
             parse_feed_xml(xxe)
 
     def test_dedup_window_and_digest_flush(self) -> None:
-        # 00:00 KST (quiet hour enabled)
         clk = FakeClock(datetime(2026, 12, 23, 15, 0, tzinfo=timezone.utc))
         cfg = Settings(quiet_hours_enabled=True, quiet_start_hour=23, quiet_end_hour=7, dedup_window_seconds=600)
         client = TestClient(create_app(settings=cfg, clock=clk))
 
         self.assertTrue(client.get("/health").json()["ok"])
+        self.assertEqual(client.get("/ready").json()["version"], "0.2.2")
 
-        # First warn during quiet hours -> queued_digest
         r1 = client.post("/v1/events", json={"source": "runa", "severity": "warn", "title": "CPU Spike", "url": "https://x.test/1?utm_source=a"})
         self.assertEqual(r1.status_code, 202)
         self.assertEqual(r1.json()["route"], "queued_digest")
 
-        # Duplicate within window -> suppressed
         clk.dt = datetime(2026, 12, 23, 15, 5, tzinfo=timezone.utc)
         r2 = client.post("/v1/events", json={"source": "runa", "severity": "warn", "title": "CPU Spike", "url": "https://x.test/1"})
         self.assertEqual(r2.json()["status"], "deduplicated")
         self.assertEqual(r2.json()["event"]["suppressed_count"], 1)
 
-        # Critical bypasses quiet hours -> deliver_now
         r3 = client.post("/v1/events", json={"source": "ereon", "severity": "critical", "title": "Service Down", "escalate_to": "knokup"})
         self.assertEqual(r3.json()["route"], "deliver_now")
         self.assertTrue(r3.json()["dispatched"])
 
-        # Flush digest coalesces queued warn + suppressed count
         fd = client.post("/v1/digests/flush").json()
         self.assertTrue(fd["flushed"])
         self.assertEqual(fd["digest"]["event_count"], 1)
         self.assertEqual(fd["digest"]["suppressed_total"], 1)
-
-        # Second flush is empty
         self.assertFalse(client.post("/v1/digests/flush").json()["flushed"])
 
-        # Feed poll ingests & deduplicates on second poll
         rss_xml = """<rss version="2.0"><channel><item><title>AI News</title><link>https://news.test/1</link><guid>n1</guid></item></channel></rss>"""
         c2 = TestClient(create_app(settings=cfg, clock=clk, feed_fetcher=lambda _u: rss_xml))
         self.assertEqual(c2.post("/v1/feeds", json={"url": "https://news.test/rss", "source_name": "news"}).status_code, 201)
@@ -112,7 +105,6 @@ class BrefinTestCase(unittest.TestCase):
         cfg = Settings(api_token="unit-test-token")
         client = TestClient(create_app(settings=cfg))
 
-        # Unauth returns RFC 9457 problem+json
         r = client.get("/v1/events")
         self.assertEqual(r.status_code, 401)
         self.assertIn("application/problem+json", r.headers["content-type"])
@@ -133,6 +125,81 @@ class BrefinTestCase(unittest.TestCase):
         sig = sign_payload("top-secret", b'{"ok":true}')
         self.assertTrue(sig.startswith("sha256="))
         self.assertEqual(len(sig), 7 + 64)
+
+    def test_safedok_late_binding(self) -> None:
+        secrets = {"smtp_pw": "resolved-pw", "tg_tok": "123:SECRET_TG"}
+        binder = SafedokBinder(resolver=lambda k: secrets.get(k, ""))
+        self.assertEqual(binder.resolve("{{vault:smtp_pw}}"), "resolved-pw")
+        self.assertEqual(binder.resolve("plain-env"), "plain-env")
+        with self.assertRaises(VaultError):
+            binder.resolve("plain-env", strict_handle=True)
+        with self.assertRaises(VaultError):
+            binder.resolve("{{vault:missing}}")
+
+        # Unconfigured safedok fails closed
+        unconf = SafedokBinder()
+        with self.assertRaises(VaultError):
+            unconf.resolve("{{vault:smtp_pw}}")
+
+    def test_multichannel_adapters_and_fault_isolation(self) -> None:
+        sent_http: list[tuple[str, bytes, dict[str, str]]] = []
+        sent_smtp: list[tuple[str, str | None]] = []
+        sent_push: list[tuple[dict, str, str, str]] = []
+
+        def fake_http(url: str, body: bytes, headers: dict[str, str]) -> int:
+            sent_http.append((url, body, headers))
+            if "api.telegram.org" in url:
+                raise RuntimeError("boom with https://api.telegram.org/bot123:SECRET_TG/sendMessage")
+            return 200
+
+        def fake_smtp(msg, _cfg, password) -> None:
+            sent_smtp.append((msg["Subject"], password))
+
+        def fake_push(sub, data, priv, sub_claim) -> None:
+            sent_push.append((sub, data, priv, sub_claim))
+
+        binder = SafedokBinder(
+            resolver=lambda k: {
+                "wh_sec": "hmac-secret",
+                "smtp_pw": "smtp-resolved",
+                "tg_tok": "123:SECRET_TG",
+                "vapid_pk": "vapid-key",
+                "push_sub": json.dumps({"endpoint": "https://push.test/1"}),
+            }.get(k, "")
+        )
+        cfg = Settings(
+            log_only=False,
+            webhook_url="https://hook.test/in",
+            webhook_secret="{{vault:wh_sec}}",
+            smtp_host="smtp.test",
+            smtp_to="ops@test.local",
+            smtp_password="{{vault:smtp_pw}}",
+            telegram_bot_token="{{vault:tg_tok}}",
+            telegram_chat_id="999",
+            webpush_vapid_private_key="{{vault:vapid_pk}}",
+            webpush_subscription_json="{{vault:push_sub}}",
+        )
+        disp = Dispatcher(
+            cfg,
+            binder=binder,
+            http_poster=fake_http,
+            smtp_sender=fake_smtp,
+            webpush_sender=fake_push,
+        )
+        res = disp.send("alert", {"id": "e1", "source": "ereon", "severity": "critical", "title": "Outage"})
+        self.assertTrue(res["delivered"])
+        self.assertEqual(res["channel"], "multi")
+        self.assertTrue(res["signed"])
+
+        by_ch = {r["channel"]: r for r in res["results"]}
+        self.assertTrue(by_ch["webhook"]["delivered"])
+        self.assertTrue(by_ch["smtp"]["delivered"])
+        self.assertTrue(by_ch["webpush"]["delivered"])
+        self.assertFalse(by_ch["telegram"]["delivered"])
+        # Bot token must never leak in error message
+        self.assertNotIn("SECRET_TG", by_ch["telegram"]["error"])
+        self.assertEqual(sent_smtp[0][1], "smtp-resolved")
+        self.assertEqual(sent_push[0][2], "vapid-key")
 
 
 if __name__ == "__main__":
