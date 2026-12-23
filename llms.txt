@@ -1,0 +1,10 @@
+# brefin (Brief In)
+> Unified one-way notification & alert deduplication hub for AI agents, RSS, webhooks, and email.
+
+## Boundary
+- Handles one-way ingestion, deduplication, quiet hours, digest batching, and outbound delivery.
+- Does NOT handle 2FA/OTP/CAPTCHA or 1-Tap HITL approvals (use Sysruna/knokup).
+- Does NOT store plaintext credentials (use Sysruna/safedok).
+
+## Status
+- Private staging repository: Sysruna-Labs/brefin
