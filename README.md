@@ -38,6 +38,17 @@ All delivery secrets (`BREFIN_SMTP_PASSWORD`, `BREFIN_TELEGRAM_BOT_TOKEN`, `BREF
 | `POST` | `/v1/feeds/poll` | Fetch & parse enabled feeds (XXE-safe stdlib parser) |
 | `GET` / `POST` | `/mcp/tools`, `/mcp/call` | MCP HTTP tool discovery & invocation |
 
+## MCP Tool Annotations
+
+All four MCP tools (`MCP_TOOLS` in `brefin/app.py`, exposed via `/mcp/tools`, `/mcp/call`, and JSON-RPC 2.0 `/mcp`) declare the four boolean hints:
+
+| Tool | `readOnlyHint` | `destructiveHint` | `idempotentHint` | `openWorldHint` |
+| :--- | :--- | :--- | :--- | :--- |
+| `brefin_ingest_event` | `false` | `false` | `false` | `true` |
+| `brefin_list_events` | `true` | `false` | `true` | `false` |
+| `brefin_flush_digest` | `false` | `false` | `false` | `true` |
+| `brefin_stats` | `true` | `false` | `true` | `false` |
+
 ## Quick Start
 
 ```bash
