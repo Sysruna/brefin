@@ -67,11 +67,13 @@ MCP_TOOLS = [
     {
         "name": "brefin_ingest_event",
         "description": "Submit a one-way alert or observation with deterministic deduplication and quiet-hours routing.",
+        "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
         "inputSchema": EventIn.model_json_schema(),
     },
     {
         "name": "brefin_list_events",
         "description": "List recent ingested alerts with their suppression counts and routing state.",
+        "annotations": {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -84,11 +86,13 @@ MCP_TOOLS = [
     {
         "name": "brefin_flush_digest",
         "description": "Coalesce queued low-priority/quiet-hour alerts into one deduplicated brief.",
+        "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
         "inputSchema": {"type": "object", "properties": {}},
     },
     {
         "name": "brefin_stats",
         "description": "Return notification aggregation and suppression counters.",
+        "annotations": {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
         "inputSchema": {"type": "object", "properties": {}},
     },
 ]

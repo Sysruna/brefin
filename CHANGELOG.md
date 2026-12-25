@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- Explicit MCP tool annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) on all four `MCP_TOOLS` entries (`brefin_ingest_event`, `brefin_list_events`, `brefin_flush_digest`, `brefin_stats`) in `brefin/app.py`
+- Per-tool unit tests (`tests/test_mcp_tool_annotations.py`) for annotation declaration, discovery (`/mcp/tools`, JSON-RPC `tools/list`, `server/discover`), and dispatch behaviour of all four MCP tools
 
 ## [0.3.0] - 2026-12-24
 
