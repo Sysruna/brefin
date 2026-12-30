@@ -1,5 +1,7 @@
 # Security Policy
 
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/Sysruna/brefin/badge)](https://securityscorecards.dev/viewer/?uri=github.com/Sysruna/brefin)
+
 ## Reporting a Vulnerability
 Please report security issues privately to `space@sysruna.com`. Do not open public issues for active vulnerabilities.
 

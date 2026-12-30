@@ -1,0 +1,19 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.sysruna/brefin",
+  "title": "Sysruna brefin",
+  "description": "Unified one-way notification & alert deduplication hub for AI agents, RSS, webhooks, email...",
+  "version": "0.3.0",
+  "websiteUrl": "https://www.sysruna.com/oss/brefin",
+  "repository": {
+    "url": "https://github.com/Sysruna/brefin",
+    "source": "github",
+    "id": "1055221579"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "http://127.0.0.1:8799/mcp"
+    }
+  ]
+}
